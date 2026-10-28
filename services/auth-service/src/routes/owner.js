@@ -1,14 +1,10 @@
-// Platform-owner panel: owner sign-in and tenant provisioning.
+// Platform-owner panel: owner sign-in, tenant provisioning and owner management.
 import { pool, withTransaction } from "../db.js";
 import { conflict, unauthorized } from "../lib/httpError.js";
-import { hashPassword, verifyPassword } from "../lib/passwords.js";
+import { AccountKind, createSetupLink, sendInvite } from "../lib/invites.js";
+import { generatePassword, hashPassword, verifyPassword } from "../lib/passwords.js";
 import { Audience, signToken } from "../lib/tokens.js";
-import {
-  requireEmail,
-  requirePassword,
-  requireSlug,
-  requireString,
-} from "../lib/validation.js";
+import { requireEmail, requireSlug, requireString } from "../lib/validation.js";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -45,8 +41,12 @@ export async function listTenants(req, res) {
   const result = await pool.query(
     `SELECT t.id, t.name, t.slug, t.created_at,
             COUNT(u.id)::int AS user_count,
-            (ARRAY_AGG(u.email ORDER BY u.created_at)
-               FILTER (WHERE u.role = 'admin'))[1] AS admin_email
+            COALESCE(
+              JSON_AGG(JSON_BUILD_OBJECT('id', u.id, 'name', u.name, 'email', u.email)
+                       ORDER BY u.created_at)
+                FILTER (WHERE u.role = 'admin'),
+              '[]'
+            ) AS admins
      FROM tenants t
      LEFT JOIN users u ON u.tenant_id = t.id
      GROUP BY t.id
@@ -55,15 +55,16 @@ export async function listTenants(req, res) {
   res.json({ items: result.rows });
 }
 
-// Creates a tenant together with its first admin account, atomically.
+// Creates a tenant together with its first admin account, atomically. The admin
+// gets a generated password and an email to set their own; if the email cannot be
+// sent, nothing is created.
 export async function createTenant(req, res) {
   const name = requireString(req.body?.name, "name");
   const slug = requireSlug(req.body?.slug);
   const adminName = requireString(req.body?.admin?.name, "admin.name");
   const adminEmail = requireEmail(req.body?.admin?.email, "admin.email");
-  const adminPassword = requirePassword(req.body?.admin?.password, "admin.password");
 
-  const passwordHash = await hashPassword(adminPassword);
+  const passwordHash = await hashPassword(generatePassword());
 
   try {
     const created = await withTransaction(async (client) => {
@@ -78,6 +79,12 @@ export async function createTenant(req, res) {
          RETURNING id, name, email, role`,
         [tenant.rows[0].id, adminName, adminEmail, passwordHash]
       );
+      await sendInvite({
+        to: adminEmail,
+        name: adminName,
+        link: createSetupLink(AccountKind.USER, admin.rows[0].id, passwordHash),
+        intro: `You have been registered as the administrator of ${name} on M10 Platform.`,
+      });
       return { tenant: tenant.rows[0], admin: admin.rows[0] };
     });
     res.status(201).json(created);
@@ -89,6 +96,43 @@ export async function createTenant(req, res) {
           : "A tenant with this slug already exists"
       );
     }
+    throw err;
+  }
+}
+
+export async function listOwners(req, res) {
+  const result = await pool.query(
+    `SELECT id, name, email, created_at FROM platform_owners ORDER BY created_at`
+  );
+  res.json({ items: result.rows });
+}
+
+// Invites another platform owner, who sets their own password from the email.
+export async function createOwner(req, res) {
+  const name = requireString(req.body?.name, "name");
+  const email = requireEmail(req.body?.email);
+
+  const passwordHash = await hashPassword(generatePassword());
+
+  try {
+    const owner = await withTransaction(async (client) => {
+      const result = await client.query(
+        `INSERT INTO platform_owners (name, email, password_hash)
+         VALUES ($1, $2, $3)
+         RETURNING id, name, email, created_at`,
+        [name, email, passwordHash]
+      );
+      await sendInvite({
+        to: email,
+        name,
+        link: createSetupLink(AccountKind.OWNER, result.rows[0].id, passwordHash),
+        intro: "You have been added as a platform owner of M10 Platform.",
+      });
+      return result.rows[0];
+    });
+    res.status(201).json({ owner });
+  } catch (err) {
+    if (err.code === UNIQUE_VIOLATION) throw conflict("An owner with this email already exists");
     throw err;
   }
 }

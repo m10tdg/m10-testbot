@@ -6,11 +6,14 @@ import { Audience } from "./lib/tokens.js";
 import { requireAuth } from "./middleware/requireAuth.js";
 import { getCurrentUser, login } from "./routes/auth.js";
 import {
+  createOwner,
   createTenant,
   getCurrentOwner,
+  listOwners,
   listTenants,
   ownerLogin,
 } from "./routes/owner.js";
+import { completePasswordSetup, getPasswordSetup } from "./routes/passwordSetup.js";
 
 const app = express();
 app.use(express.json());
@@ -36,11 +39,17 @@ app.get("/health", (req, res) => res.json({ status: "ok", service: "auth-service
 app.post("/auth/login", asyncRoute(login));
 app.get("/auth/me", requireTenantUser, asyncRoute(getCurrentUser));
 
+// Invitation links (tenant users and owners)
+app.get("/auth/password-setup", asyncRoute(getPasswordSetup));
+app.post("/auth/password-setup", asyncRoute(completePasswordSetup));
+
 // Platform owners
 app.post("/owner/login", asyncRoute(ownerLogin));
 app.get("/owner/me", requireOwner, asyncRoute(getCurrentOwner));
 app.get("/owner/tenants", requireOwner, asyncRoute(listTenants));
 app.post("/owner/tenants", requireOwner, asyncRoute(createTenant));
+app.get("/owner/owners", requireOwner, asyncRoute(listOwners));
+app.post("/owner/owners", requireOwner, asyncRoute(createOwner));
 
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);

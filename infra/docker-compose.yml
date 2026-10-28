@@ -238,13 +238,32 @@ services:
       INITIAL_OWNER_EMAIL: ${INITIAL_OWNER_EMAIL:-}
       INITIAL_OWNER_PASSWORD: ${INITIAL_OWNER_PASSWORD:-}
       INITIAL_OWNER_NAME: ${INITIAL_OWNER_NAME:-Platform Owner}
+      # Invitation emails. Defaults deliver to the local Mailpit inbox (http://localhost:8025);
+      # set SMTP_* in infra/.env to send real email.
+      APP_URL: ${APP_URL:-http://localhost:5173}
+      INVITE_EXPIRES_IN: ${INVITE_EXPIRES_IN:-72h}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-M10 Platform <no-reply@m10.local>}
     depends_on:
       postgres:
         condition: service_healthy
       db-migrate:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     ports:
       - "127.0.0.1:4005:4005"
+
+  # Local SMTP server that catches outgoing email; read it at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
 
   embedding-service:
     build:
@@ -276,6 +295,7 @@ services:
       KAFKA_BROKER: kafka:29092
       QDRANT_URL: http://qdrant:6333
       S3_ENDPOINT: http://localstack:4566
+      S3_PUBLIC_ENDPOINT: http://localhost:4566
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_REGION: ${AWS_REGION}

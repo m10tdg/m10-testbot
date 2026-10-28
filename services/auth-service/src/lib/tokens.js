@@ -6,16 +6,17 @@ import { config } from "../config.js";
 export const Audience = Object.freeze({
   OWNER: "m10-owner",
   TENANT: "m10-tenant",
+  PASSWORD_SETUP: "m10-password-setup",
 });
 
 const ISSUER = "m10-auth-service";
 
-export function signToken(audience, subject, claims = {}) {
+export function signToken(audience, subject, claims = {}, { expiresIn = config.jwtExpiresIn } = {}) {
   return jwt.sign(claims, config.jwtSecret, {
     audience,
     subject,
     issuer: ISSUER,
-    expiresIn: config.jwtExpiresIn,
+    expiresIn,
   });
 }
 

@@ -10,6 +10,9 @@ from jinja2 import Template
 from clients import s3, ARTIFACTS_BUCKET, pg_conn
 import os
 
+# Links in the report are opened by the browser, so they must use the host-reachable endpoint.
+PUBLIC_S3_ENDPOINT = os.environ.get("S3_PUBLIC_ENDPOINT") or os.environ.get("S3_ENDPOINT", "http://localhost:4566")
+
 
 REPORT_TEMPLATE = Template("""
 <!DOCTYPE html>
@@ -308,7 +311,7 @@ def reporting_agent_node(state: dict) -> dict:
         "execution_results": state.get("execution_results", []),
         "visual_diffs": state.get("visual_diffs", []),
         "recommendation": state.get("recommendation", "All checks passed successfully."),
-        "s3_endpoint": os.environ.get("S3_ENDPOINT", "http://localhost:4566"),
+        "s3_endpoint": PUBLIC_S3_ENDPOINT,
         "s3_bucket": ARTIFACTS_BUCKET,
     }
     
@@ -328,7 +331,7 @@ def reporting_agent_node(state: dict) -> dict:
             Body=html.encode("utf-8"),
             ContentType="text/html"
         )
-        report_url = f"{os.environ.get('S3_ENDPOINT', 'http://localhost:4566')}/{ARTIFACTS_BUCKET}/{s3_path}"
+        report_url = f"{PUBLIC_S3_ENDPOINT}/{ARTIFACTS_BUCKET}/{s3_path}"
         print(f"[reporting-agent] report written to {report_url}")
     except Exception as e:
         print(f"[reporting-agent] error saving report: {e}")
