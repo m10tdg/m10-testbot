@@ -28,6 +28,13 @@ cd testbot/infra
 docker compose up -d
 ```
 
+The `backend-service` for the public Contact page is included in this Compose
+stack and is available at `http://localhost:4006`. It stores form submissions in
+PostgreSQL and exposes an owner-authenticated inbox at `GET /owner/messages`,
+read-status updates, and email replies. Replies use the same `SMTP_*` and
+`MAIL_FROM` settings as `auth-service`; locally they are available in Mailpit at
+`http://localhost:8025`.
+
 Wait about 20 seconds, then check everything is actually running:
 
 ```bash

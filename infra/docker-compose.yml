@@ -258,6 +258,31 @@ services:
     ports:
       - "127.0.0.1:4005:4005"
 
+  backend-service:
+    build:
+      context: ../services/backend-service
+    restart: unless-stopped
+    environment:
+      PORT: 4006
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in infra/.env}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-M10 Platform <no-reply@m10.local>}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    ports:
+      - "127.0.0.1:4006:4006"
+
   # Local SMTP server that catches outgoing email; read it at http://localhost:8025.
   mailpit:
     image: axllent/mailpit:v1.21
