@@ -28,9 +28,11 @@ cd testbot/infra
 docker compose up -d
 ```
 
-The `backend-service` for the public Contact page is included in this Compose
-stack and is available at `http://localhost:4006`. It stores form submissions in
-PostgreSQL and exposes an owner-authenticated inbox at `GET /owner/messages`,
+The `backend-service` for the public Contact and Blog pages is included in this Compose
+stack and is available at `http://localhost:4006`. It stores contact messages and blog
+posts in PostgreSQL. The public blog API exposes only published posts; platform owners
+can create, edit, publish, and unpublish posts using owner-authenticated endpoints.
+The owner console also exposes an authenticated inbox at `GET /owner/messages`,
 read-status updates, and email replies. Replies use the same `SMTP_*` and
 `MAIL_FROM` settings as `auth-service`; locally they are available in Mailpit at
 `http://localhost:8025`.
