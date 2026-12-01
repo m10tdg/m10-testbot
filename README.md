@@ -355,26 +355,35 @@ document, and artifact data; no database migration is needed.
 ```bash
 cd testbot/services/dashboard-service
 npm install
-npm start
+JWT_SECRET=<same value as auth-service> npm start
 ```
 
-Use the seeded tenant ID from Step 2 in these example requests:
+Every endpoint except `/health` requires a signed-in tenant user: send the token
+from `POST /auth/login` (auth-service) as `Authorization: Bearer <token>`. The
+workspace is taken from that token, so users only ever see their own tenant's data.
+A `tenantId` query parameter is still accepted for older clients, but a value that
+doesn't match the token is rejected with `403`.
 
 ```bash
+TOKEN=$(curl -s -X POST http://localhost:4005/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"<EMAIL>","password":"<PASSWORD>"}' | jq -r .token)
+AUTH="Authorization: Bearer $TOKEN"
+
 # Dashboard counts and each project's document/run totals and latest run
-curl "http://localhost:4004/dashboard?tenantId=11111111-1111-1111-1111-111111111111"
+curl -H "$AUTH" "http://localhost:4004/dashboard"
 
 # Project metadata and counts
-curl "http://localhost:4004/projects/<PROJECT_ID>?tenantId=11111111-1111-1111-1111-111111111111"
+curl -H "$AUTH" "http://localhost:4004/projects/<PROJECT_ID>"
 
 # Documents, test runs (optionally filter by status), and reports
-curl "http://localhost:4004/projects/<PROJECT_ID>/documents?tenantId=11111111-1111-1111-1111-111111111111"
-curl "http://localhost:4004/projects/<PROJECT_ID>/runs?tenantId=11111111-1111-1111-1111-111111111111&status=completed"
-curl "http://localhost:4004/reports?tenantId=11111111-1111-1111-1111-111111111111&projectId=<PROJECT_ID>"
+curl -H "$AUTH" "http://localhost:4004/projects/<PROJECT_ID>/documents"
+curl -H "$AUTH" "http://localhost:4004/projects/<PROJECT_ID>/runs?status=completed"
+curl -H "$AUTH" "http://localhost:4004/reports?projectId=<PROJECT_ID>"
 
 # A run's report metadata and downloadable run artifacts (report, screenshots, DOM)
-curl "http://localhost:4004/runs/<RUN_ID>?tenantId=11111111-1111-1111-1111-111111111111"
-curl "http://localhost:4004/runs/<RUN_ID>/artifacts?tenantId=11111111-1111-1111-1111-111111111111"
+curl -H "$AUTH" "http://localhost:4004/runs/<RUN_ID>"
+curl -H "$AUTH" "http://localhost:4004/runs/<RUN_ID>/artifacts"
 ```
 
 List endpoints accept `limit` (1–100, default 25) and `offset` (default 0).

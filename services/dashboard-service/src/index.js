@@ -1,6 +1,7 @@
 import express from "express";
 import "dotenv/config";
 import { pool } from "./db.js";
+import { requireTenantUser } from "./auth.js";
 import {
   getDashboard,
   getProject,
@@ -27,6 +28,10 @@ function asyncRoute(handler) {
 }
 
 app.get("/health", (req, res) => res.json({ status: "ok", service: "dashboard-service" }));
+
+// Everything below returns tenant data: a signed-in tenant user is required.
+app.use(requireTenantUser);
+
 app.get("/dashboard", asyncRoute(getDashboard));
 app.get("/projects/:projectId", asyncRoute(getProject));
 app.get("/projects/:projectId/documents", asyncRoute(listProjectDocuments));

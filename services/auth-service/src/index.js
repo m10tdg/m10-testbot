@@ -4,7 +4,7 @@ import { pool } from "./db.js";
 import { saveOwner } from "./lib/owners.js";
 import { Audience } from "./lib/tokens.js";
 import { requireAuth } from "./middleware/requireAuth.js";
-import { getCurrentUser, login } from "./routes/auth.js";
+import { getCurrentUser, listTenantUsers, login } from "./routes/auth.js";
 import {
   createOwner,
   createTenant,
@@ -38,6 +38,7 @@ app.get("/health", (req, res) => res.json({ status: "ok", service: "auth-service
 // Tenant users
 app.post("/auth/login", asyncRoute(login));
 app.get("/auth/me", requireTenantUser, asyncRoute(getCurrentUser));
+app.get("/auth/users", requireTenantUser, asyncRoute(listTenantUsers));
 
 // Invitation links (tenant users and owners)
 app.get("/auth/password-setup", asyncRoute(getPasswordSetup));

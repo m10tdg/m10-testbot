@@ -50,3 +50,16 @@ export async function getCurrentUser(req, res) {
   if (!result.rows[0]) throw unauthorized("Account no longer exists");
   res.json({ user: toUserResponse(result.rows[0]) });
 }
+
+// Members of the caller's own tenant, for dashboards that need to show who did
+// what. Only names and roles: emails stay with user management.
+export async function listTenantUsers(req, res) {
+  const result = await pool.query(
+    `SELECT id, name, role, created_at
+     FROM users
+     WHERE tenant_id = $1
+     ORDER BY name`,
+    [req.auth.tenantId]
+  );
+  res.json({ items: result.rows });
+}

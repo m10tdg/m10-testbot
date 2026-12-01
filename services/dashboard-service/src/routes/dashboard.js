@@ -25,8 +25,10 @@ function requireUuid(value, name) {
   return value;
 }
 
+// The workspace always comes from the verified session (see ../auth.js), never from the request.
 function requireTenant(req) {
-  return requireUuid(req.query.tenantId, "tenantId");
+  if (!req.tenantId) throw new Error("requireTenantUser middleware is missing on this route");
+  return req.tenantId;
 }
 
 function pagination(req) {
