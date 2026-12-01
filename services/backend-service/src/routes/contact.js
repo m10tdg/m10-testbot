@@ -53,13 +53,39 @@ export async function submitContactMessage(req, res) {
   res.status(201).json({ message: "Your message has been received", ...result.rows[0] });
 }
 
+const DEFAULT_PAGE_SIZE = 10;
+const MAX_PAGE_SIZE = 50;
+
+function positiveInt(value, fallback, field, max = Number.MAX_SAFE_INTEGER) {
+  if (value === undefined) return fallback;
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < 1 || number > max) {
+    throw invalidRequest(`${field} must be an integer between 1 and ${max}`);
+  }
+  return number;
+}
+
 export async function listContactMessages(req, res) {
-  const result = await pool.query(
-    `SELECT id, name, email, subject, message, created_at, is_read, reply_text, responded_at
-     FROM contact_messages
-     ORDER BY created_at DESC`
-  );
-  res.json({ items: result.rows });
+  const page = positiveInt(req.query.page, 1, "page");
+  const pageSize = positiveInt(req.query.pageSize, DEFAULT_PAGE_SIZE, "pageSize", MAX_PAGE_SIZE);
+
+  const [itemsResult, countResult] = await Promise.all([
+    pool.query(
+      `SELECT id, name, email, subject, message, created_at, is_read, reply_text, responded_at
+       FROM contact_messages
+       ORDER BY created_at DESC, id DESC
+       LIMIT $1 OFFSET $2`,
+      [pageSize, (page - 1) * pageSize]
+    ),
+    pool.query(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE NOT is_read)::int AS unread
+       FROM contact_messages`
+    ),
+  ]);
+
+  const { total, unread } = countResult.rows[0];
+  res.json({ items: itemsResult.rows, page, pageSize, total, unread });
 }
 
 export async function updateContactMessageReadStatus(req, res) {
