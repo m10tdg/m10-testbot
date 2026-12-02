@@ -1,12 +1,12 @@
 // Sign-in for tenant users (the normal M10 sign-in page).
 import { pool } from "../db.js";
-import { unauthorized } from "../lib/httpError.js";
+import { forbidden, unauthorized } from "../lib/httpError.js";
 import { verifyPassword } from "../lib/passwords.js";
 import { Audience, signToken } from "../lib/tokens.js";
 import { requireEmail, requireString } from "../lib/validation.js";
 
 const USER_COLUMNS = `
-  u.id, u.name, u.email, u.role, u.password_hash,
+  u.id, u.name, u.email, u.role, u.status, u.password_hash,
   t.id AS tenant_id, t.name AS tenant_name, t.slug AS tenant_slug`;
 
 function toUserResponse(row) {
@@ -32,7 +32,12 @@ export async function login(req, res) {
   const user = result.rows[0];
   const passwordMatches = await verifyPassword(password, user?.password_hash);
   if (!user || !passwordMatches) throw unauthorized();
+  // Only after the password matched, so this does not reveal which emails exist.
+  if (user.status !== "active") {
+    throw forbidden("This account has been deactivated. Contact your workspace admin.");
+  }
 
+  await pool.query(`UPDATE users SET last_login_at = now() WHERE id = $1`, [user.id]);
   const token = signToken(Audience.TENANT, user.id, {
     tenantId: user.tenant_id,
     role: user.role,
@@ -47,7 +52,9 @@ export async function getCurrentUser(req, res) {
      WHERE u.id = $1`,
     [req.auth.sub]
   );
-  if (!result.rows[0]) throw unauthorized("Account no longer exists");
+  if (!result.rows[0] || result.rows[0].status !== "active") {
+    throw unauthorized("Account no longer exists or has been deactivated");
+  }
   res.json({ user: toUserResponse(result.rows[0]) });
 }
 

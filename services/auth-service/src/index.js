@@ -14,6 +14,32 @@ import {
   ownerLogin,
 } from "./routes/owner.js";
 import { completePasswordSetup, getPasswordSetup } from "./routes/passwordSetup.js";
+import {
+  createUser,
+  deleteUser,
+  listUsers,
+  requireTenantAdmin,
+  resendInvite,
+  updateUser,
+} from "./routes/users.js";
+import {
+  approveRequest,
+  createLicense,
+  createPlan,
+  declineRequest,
+  deletePlan,
+  listLicenses,
+  listPlans,
+  listRequests,
+  updateLicense,
+  updatePlan,
+} from "./routes/licensingOwner.js";
+import {
+  createLicenseRequest,
+  getLicenseOverview,
+  listPublicPlans,
+  withdrawLicenseRequest,
+} from "./routes/licensingTenant.js";
 
 const app = express();
 app.use(express.json());
@@ -21,7 +47,7 @@ app.use(express.json());
 app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", config.corsOrigin);
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
@@ -35,10 +61,26 @@ const requireTenantUser = requireAuth(Audience.TENANT);
 
 app.get("/health", (req, res) => res.json({ status: "ok", service: "auth-service" }));
 
+// Public price list (marketing /pricing page)
+app.get("/public/plans", asyncRoute(listPublicPlans));
+
 // Tenant users
 app.post("/auth/login", asyncRoute(login));
 app.get("/auth/me", requireTenantUser, asyncRoute(getCurrentUser));
 app.get("/auth/users", requireTenantUser, asyncRoute(listTenantUsers));
+
+// User management (workspace admins only)
+const requireAdmin = [requireTenantUser, requireTenantAdmin];
+app.get("/auth/admin/users", requireAdmin, asyncRoute(listUsers));
+app.post("/auth/admin/users", requireAdmin, asyncRoute(createUser));
+app.patch("/auth/admin/users/:userId", requireAdmin, asyncRoute(updateUser));
+app.delete("/auth/admin/users/:userId", requireAdmin, asyncRoute(deleteUser));
+app.post("/auth/admin/users/:userId/invite", requireAdmin, asyncRoute(resendInvite));
+
+// Licensing (workspace admins)
+app.get("/auth/admin/license", requireAdmin, asyncRoute(getLicenseOverview));
+app.post("/auth/admin/license/requests", requireAdmin, asyncRoute(createLicenseRequest));
+app.post("/auth/admin/license/requests/:requestId/withdraw", requireAdmin, asyncRoute(withdrawLicenseRequest));
 
 // Invitation links (tenant users and owners)
 app.get("/auth/password-setup", asyncRoute(getPasswordSetup));
@@ -52,6 +94,18 @@ app.post("/owner/tenants", requireOwner, asyncRoute(createTenant));
 app.get("/owner/owners", requireOwner, asyncRoute(listOwners));
 app.post("/owner/owners", requireOwner, asyncRoute(createOwner));
 
+// Licensing: plans, tenant licenses and plan requests
+app.get("/owner/plans", requireOwner, asyncRoute(listPlans));
+app.post("/owner/plans", requireOwner, asyncRoute(createPlan));
+app.patch("/owner/plans/:planId", requireOwner, asyncRoute(updatePlan));
+app.delete("/owner/plans/:planId", requireOwner, asyncRoute(deletePlan));
+app.get("/owner/licenses", requireOwner, asyncRoute(listLicenses));
+app.post("/owner/licenses", requireOwner, asyncRoute(createLicense));
+app.patch("/owner/licenses/:licenseId", requireOwner, asyncRoute(updateLicense));
+app.get("/owner/license-requests", requireOwner, asyncRoute(listRequests));
+app.post("/owner/license-requests/:requestId/approve", requireOwner, asyncRoute(approveRequest));
+app.post("/owner/license-requests/:requestId/decline", requireOwner, asyncRoute(declineRequest));
+
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   // express.json() reports malformed bodies with a 4xx `status`.
@@ -61,6 +115,8 @@ app.use((err, req, res, next) => {
   }
   res.status(statusCode).json({
     error: statusCode >= 500 ? "Request failed" : err.message,
+    // Stable codes the frontend can branch on (e.g. SEAT_LIMIT).
+    ...(statusCode < 500 && err.publicCode ? { code: err.publicCode } : {}),
   });
 });
 

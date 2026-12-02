@@ -434,6 +434,36 @@ idempotent (`IF NOT EXISTS`, etc.), since every migration re-runs on each `up`.
 | POST   | `/owner/tenants`  | owner token  | Create a tenant and its first admin      |
 | POST   | `/auth/login`     | none         | Tenant user sign-in, returns a JWT       |
 | GET    | `/auth/me`        | tenant token | Current user and tenant                  |
+| GET    | `/auth/users`     | tenant token | Names and roles of the workspace members |
+| GET    | `/auth/admin/users` | tenant admin | List users with status and last sign-in |
+| POST   | `/auth/admin/users` | tenant admin | Invite a user (`name`, `email`, `role`); emails a set-password link |
+| PATCH  | `/auth/admin/users/:id` | tenant admin | Change `name`, `role` or `status` (`active`/`inactive`) |
+| DELETE | `/auth/admin/users/:id` | tenant admin | Remove a user                     |
+| POST   | `/auth/admin/users/:id/invite` | tenant admin | Email a new set-password link (resend invite / password reset) |
+
+| GET    | `/auth/admin/license` | tenant admin | Licenses, seat usage, offered plans, requests and license history |
+| POST   | `/auth/admin/license/requests` | tenant admin | Request a plan (`planId`, `seats`, `message`) |
+| POST   | `/auth/admin/license/requests/:id/withdraw` | tenant admin | Withdraw a pending request |
+| GET    | `/public/plans` | none | Offered (public, not archived) plans for the marketing `/pricing` page |
+| GET/POST | `/owner/plans` | owner token | List / create plans |
+| PATCH/DELETE | `/owner/plans/:id` | owner token | Edit or archive (`archived: true`) a plan; delete only if never used |
+| GET/POST | `/owner/licenses` | owner token | List / assign licenses (`tenantId`, `planId`, `seats`, `startsOn`, `endsOn`) |
+| PATCH  | `/owner/licenses/:id` | owner token | Change seats or dates, `status`: `active`/`suspended`/`cancelled` |
+| GET    | `/owner/license-requests` | owner token | Plan requests from tenant admins |
+| POST   | `/owner/license-requests/:id/approve` \| `/decline` | owner token | Answer a request (approving assigns the license) |
+
+**Licensing.** Owners define plans (base plans carry user seats, add-ons do not) and
+assign them to tenants. Once a tenant has had a base license, every account that is
+not deactivated (including pending invitations) takes a seat, and inviting or
+reactivating users fails with `409 {code: "SEAT_LIMIT"}` when the licenses in force
+have no seat left. Workspaces that were never licensed are not limited. Monthly test
+run limits are shown to tenants but not enforced yet.
+
+Admin routes re-check the caller in the database, so a demoted or deactivated admin
+loses access immediately. Admins cannot change their own role or status, and a
+workspace always keeps at least one active admin. Deactivated users cannot sign in.
+Invitations are sent through the SMTP settings in `infra/.env` (Mailpit at
+http://localhost:8025 when none are set); if the email fails, the user is not created.
 
 Owner and tenant tokens use different JWT audiences, so a tenant token is rejected
 on owner routes. The other services do not verify these tokens yet and still take

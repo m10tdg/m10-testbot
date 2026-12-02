@@ -46,8 +46,10 @@ export async function completePasswordSetup(req, res) {
   const { kind, table, account } = await findAccount(req.body?.token);
 
   // Matching on the old hash makes the link single-use even under concurrent requests.
+  // Tenant users also record when they accepted their invitation.
+  const accepted = kind === AccountKind.USER ? ", password_set_at = now()" : "";
   const result = await pool.query(
-    `UPDATE ${table} SET password_hash = $1 WHERE id = $2 AND password_hash = $3`,
+    `UPDATE ${table} SET password_hash = $1${accepted} WHERE id = $2 AND password_hash = $3`,
     [await hashPassword(password), account.id, account.password_hash]
   );
   if (result.rowCount === 0) throw invalidLink();
