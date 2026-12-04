@@ -10,8 +10,35 @@ from jinja2 import Template
 from clients import s3, ARTIFACTS_BUCKET, pg_conn
 import os
 
+import boto3
+from botocore.config import Config
+
 # Links in the report are opened by the browser, so they must use the host-reachable endpoint.
 PUBLIC_S3_ENDPOINT = os.environ.get("S3_PUBLIC_ENDPOINT") or os.environ.get("S3_ENDPOINT", "http://localhost:4566")
+
+# The artifacts bucket is private, so report links are presigned. Presigned URLs made with
+# IAM user keys are valid for at most 7 days (SigV4 limit).
+ARTIFACT_LINK_TTL_SEC = 7 * 24 * 3600
+
+_public_s3 = boto3.client(
+    "s3",
+    endpoint_url=PUBLIC_S3_ENDPOINT,
+    aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+    aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+    region_name=os.environ["AWS_REGION"],
+    config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+)
+
+
+def artifact_url(key: str | None) -> str | None:
+    """Browser-openable, time-limited link to an object in the artifacts bucket."""
+    if not key:
+        return None
+    return _public_s3.generate_presigned_url(
+        "get_object",
+        Params={"Bucket": ARTIFACTS_BUCKET, "Key": key},
+        ExpiresIn=ARTIFACT_LINK_TTL_SEC,
+    )
 
 
 REPORT_TEMPLATE = Template("""
@@ -203,10 +230,10 @@ REPORT_TEMPLATE = Template("""
                 {% if result.screenshot_s3_path or result.dom_s3_path %}
                 <div class="artifacts">
                     {% if result.screenshot_s3_path %}
-                    <a href="{{ s3_endpoint }}/{{ s3_bucket }}/{{ result.screenshot_s3_path }}" class="artifact-link" target="_blank">📸 Screenshot</a>
+                    <a href="{{ artifact_url(result.screenshot_s3_path) }}" class="artifact-link" target="_blank">📸 Screenshot</a>
                     {% endif %}
                     {% if result.dom_s3_path %}
-                    <a href="{{ s3_endpoint }}/{{ s3_bucket }}/{{ result.dom_s3_path }}" class="artifact-link" target="_blank">🔍 DOM</a>
+                    <a href="{{ artifact_url(result.dom_s3_path) }}" class="artifact-link" target="_blank">🔍 DOM</a>
                     {% endif %}
                 </div>
                 {% endif %}
@@ -311,8 +338,7 @@ def reporting_agent_node(state: dict) -> dict:
         "execution_results": state.get("execution_results", []),
         "visual_diffs": state.get("visual_diffs", []),
         "recommendation": state.get("recommendation", "All checks passed successfully."),
-        "s3_endpoint": PUBLIC_S3_ENDPOINT,
-        "s3_bucket": ARTIFACTS_BUCKET,
+        "artifact_url": artifact_url,
     }
     
     # Render HTML
